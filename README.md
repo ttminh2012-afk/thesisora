@@ -93,13 +93,12 @@ can run side by side without conflict.
    - `UNPAYWALL_EMAIL` → a real contact address (Unpaywall may block generic/invalid ones)
    - `EMAIL_SERVER_HOST/PORT/USER/PASSWORD`, `EMAIL_FROM` → your production SMTP provider
    - Optionally `GOOGLE_CLIENT_ID/SECRET`, `NEXT_PUBLIC_GOOGLE_SIGNIN_ENABLED=true`
-5. **Run the schema migration against production** once the database exists. Easiest from your
-   machine, pointed at the production `DATABASE_URL`:
-   ```bash
-   DATABASE_URL="<production-url>" npx prisma db push
-   ```
+5. **Schema sync is automatic.** The `build` script runs `prisma db push` before `next build`, so
+   every Vercel deployment syncs the schema against whatever `DATABASE_URL` is set for that
+   environment — no manual step needed once the database is connected.
    (Switch to `prisma migrate deploy` with tracked migrations once you're past the prototyping
-   stage — `db push` is fine for getting Phase 1 live.)
+   stage — `db push` on every build is fine for getting Phase 1 live, but isn't how you'd want to
+   manage schema changes long-term.)
 6. **Deploy.** Vercel builds and deploys automatically on push to `main`.
 7. **Add the subdomain in Vercel**: Project → Settings → Domains → add `app.thesisora.com`.
    Vercel will show a **CNAME record** to create (typically `app` → `cname.vercel-dns.com`, but
