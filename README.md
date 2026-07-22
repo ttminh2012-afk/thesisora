@@ -1,0 +1,144 @@
+# Thesisora — Phase 1 MVP
+
+Academic Research Intelligence Platform. Next.js 15 (App Router) + TypeScript + Tailwind CSS +
+Prisma/PostgreSQL + NextAuth.
+
+## What's implemented (Phase 1)
+
+- Public website (landing, features, pricing, solutions, about, contact, legal pages)
+- Auth: email/password with verification, forgot/reset password, optional Google OAuth
+- Onboarding wizard (profile → research level → discipline → first project → preferences)
+- Literature Intelligence: unified search across **Crossref** and **OpenAlex**
+- Open Access Intelligence: DOI → **Unpaywall** lookup, OA status badges, PDF validation
+- Personal Library: save/tag documents, reading status, BibTeX/RIS export
+- Deep Reading workspace: 3-column reader, embeds the legitimate OA PDF, notes & highlights
+- Research Project workspace: overview, stage tracking, Literature Matrix
+- Dashboard with live counts, public statistics API, SSE live activity feed
+- Admin Core: user list, role management, audit log
+
+Everything else in the original 40-section architecture (Stata/R/Python execution sandbox,
+journal intelligence, institution workspace, billing, full i18n routing, etc.) is **not built** —
+it's scoped for Phase 2/3/4 per the roadmap this MVP follows.
+
+## Prerequisites
+
+- Node.js 20+
+- PostgreSQL 14+ (local, or a hosted instance — Neon, Supabase, Vercel Postgres, etc.)
+
+## Local setup
+
+```bash
+npm install
+cp .env.example .env
+# edit .env — at minimum set DATABASE_URL and NEXTAUTH_SECRET (openssl rand -base64 32)
+npm run db:push
+npm run dev
+```
+
+Visit `http://localhost:3000`.
+
+### Creating the first admin
+
+Register a normal account through the UI, then promote it:
+
+```bash
+ADMIN_EMAIL="you@example.com" npm run db:seed
+```
+
+This sets that user's role to `SUPER_ADMIN`, unlocking `/admin`. Sign out and back in (or wait
+for the session JWT to refresh) to see the new role take effect.
+
+### Email delivery
+
+Without `EMAIL_SERVER_*` configured, verification/reset emails are logged to the server console
+instead of sent — fine for local development. For production, point `EMAIL_SERVER_*` at a real
+SMTP provider (e.g. Resend, Postmark, SES).
+
+## Environment variables
+
+See `.env.example` for the full list. Notable ones:
+
+| Variable | Required | Notes |
+|---|---|---|
+| `DATABASE_URL` | yes | PostgreSQL connection string |
+| `NEXTAUTH_URL` | yes | Public URL of the deployment |
+| `NEXTAUTH_SECRET` | yes | `openssl rand -base64 32` |
+| `UNPAYWALL_EMAIL` | yes | Unpaywall's API requires a contact email per request |
+| `EMAIL_SERVER_*`, `EMAIL_FROM` | recommended | SMTP for verification/reset emails |
+| `GOOGLE_CLIENT_ID/SECRET` + `NEXT_PUBLIC_GOOGLE_SIGNIN_ENABLED` | optional | Google sign-in |
+| `ANTHROPIC_API_KEY` | optional | reserved for a future Basic AI Summary feature (not wired up yet) |
+
+## Deploying to thesisora.com on Vercel
+
+1. **Push this repo to GitHub** (or GitLab/Bitbucket) — Vercel deploys from a git remote.
+   ```bash
+   git remote add origin <your-repo-url>
+   git push -u origin main
+   ```
+2. **Provision a production PostgreSQL database** (Neon, Supabase, or Vercel Postgres all work
+   well with Prisma). Copy its connection string.
+3. **Import the project in Vercel** (vercel.com → Add New → Project → select the repo).
+   Framework preset is auto-detected as Next.js; no build command changes needed
+   (`npm run build` already runs `prisma generate` first).
+4. **Set environment variables** in the Vercel project settings (Production + Preview):
+   - `DATABASE_URL` → your production Postgres connection string
+   - `NEXTAUTH_URL` → `https://thesisora.com`
+   - `NEXTAUTH_SECRET` → a freshly generated secret (different from local dev)
+   - `NEXT_PUBLIC_APP_URL` → `https://thesisora.com`
+   - `UNPAYWALL_EMAIL` → a real contact address (Unpaywall may block generic/invalid ones)
+   - `EMAIL_SERVER_HOST/PORT/USER/PASSWORD`, `EMAIL_FROM` → your production SMTP provider
+   - Optionally `GOOGLE_CLIENT_ID/SECRET`, `NEXT_PUBLIC_GOOGLE_SIGNIN_ENABLED=true`
+5. **Run the schema migration against production** once the database exists. Easiest from your
+   machine, pointed at the production `DATABASE_URL`:
+   ```bash
+   DATABASE_URL="<production-url>" npx prisma db push
+   ```
+   (Switch to `prisma migrate deploy` with tracked migrations once you're past the prototyping
+   stage — `db push` is fine for getting Phase 1 live.)
+6. **Deploy.** Vercel builds and deploys automatically on push to `main`.
+7. **Point the domain**: in the Vercel project → Settings → Domains, add `thesisora.com` (and
+   `www.thesisora.com`, redirecting to the apex or vice versa — your call). Vercel gives you the
+   DNS records to add at your registrar (an `A`/`ALIAS` record for the apex, a `CNAME` for `www`).
+   DNS propagation can take a few minutes to a few hours.
+8. **Promote your admin account** on production the same way as local: register through the live
+   site, then run the seed script with `DATABASE_URL` pointed at production and `ADMIN_EMAIL` set.
+
+### Post-launch hardening (before calling this "commercial-ready")
+
+The doc this MVP is based on lists these as required before commercial launch — they are **not**
+included in this Phase 1 build and should be addressed before relying on this for real users'
+data:
+
+- Security review, rate limiting on public API routes (search/open-access/contact are currently
+  unauthenticated and uncapped)
+- Backups and monitoring for the production database
+- Real legal review of `/privacy`, `/terms`, `/cookies` (currently marked as drafts in the UI)
+- Usage limits / billing enforcement (the pricing page is informational only — no plan gating
+  exists yet)
+- Audit logging coverage beyond user role changes
+
+## Project structure
+
+```
+prisma/schema.prisma       Data model (Identity, Projects, Literature, Activity, Admin)
+src/lib/                   Prisma client, auth config, email, literature API clients (Crossref/
+                            OpenAlex/Unpaywall), utils
+src/app/                   Next.js App Router pages
+  (public pages)           /, /features, /pricing, /solutions/[segment], /about, /contact, ...
+  /sign-in, /sign-up, ...  Auth pages
+  /onboarding/*            5-step onboarding wizard
+  /app/*                   Authenticated workspace (dashboard, search, library, projects, reader,
+                            settings)
+  /admin/*                 Admin console
+  /api/*                   Route handlers backing all of the above
+```
+
+## Known limitations
+
+- PDF embedding uses a plain `<iframe>` pointed at the Unpaywall-resolved OA URL. Some publishers
+  block iframe embedding (`X-Frame-Options`); in that case the reader shows a fallback link to the
+  publisher page instead of a blank frame.
+- The "Basic AI Summary" feature mentioned in the original spec is not implemented — no AI
+  provider is called anywhere in this codebase yet.
+- No automated test suite yet (`npm run typecheck` and a production `npm run build` are the
+  current correctness gates).
