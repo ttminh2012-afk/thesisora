@@ -68,23 +68,28 @@ See `.env.example` for the full list. Notable ones:
 | `GOOGLE_CLIENT_ID/SECRET` + `NEXT_PUBLIC_GOOGLE_SIGNIN_ENABLED` | optional | Google sign-in |
 | `ANTHROPIC_API_KEY` | optional | reserved for a future Basic AI Summary feature (not wired up yet) |
 
-## Deploying to thesisora.com on Vercel
+## Deploying to app.thesisora.com on Vercel
 
-1. **Push this repo to GitHub** (or GitLab/Bitbucket) — Vercel deploys from a git remote.
+**Important:** `thesisora.com` (the apex domain) already runs a separate, existing site on Google
+Cloud — a different staging build, not this codebase. That deployment is **not touched** by any
+of the steps below. This MVP is deployed to the **`app.thesisora.com` subdomain** instead, so both
+can run side by side without conflict.
+
+1. **Create an empty GitHub repo** (no README/license) and push this code to it:
    ```bash
    git remote add origin <your-repo-url>
    git push -u origin main
    ```
 2. **Provision a production PostgreSQL database** (Neon, Supabase, or Vercel Postgres all work
    well with Prisma). Copy its connection string.
-3. **Import the project in Vercel** (vercel.com → Add New → Project → select the repo).
-   Framework preset is auto-detected as Next.js; no build command changes needed
-   (`npm run build` already runs `prisma generate` first).
+3. **Create a Vercel account** (if you don't have one) and **import the project** (vercel.com →
+   Add New → Project → select the repo). Framework preset is auto-detected as Next.js; no build
+   command changes needed (`npm run build` already runs `prisma generate` first).
 4. **Set environment variables** in the Vercel project settings (Production + Preview):
    - `DATABASE_URL` → your production Postgres connection string
-   - `NEXTAUTH_URL` → `https://thesisora.com`
+   - `NEXTAUTH_URL` → `https://app.thesisora.com`
    - `NEXTAUTH_SECRET` → a freshly generated secret (different from local dev)
-   - `NEXT_PUBLIC_APP_URL` → `https://thesisora.com`
+   - `NEXT_PUBLIC_APP_URL` → `https://app.thesisora.com`
    - `UNPAYWALL_EMAIL` → a real contact address (Unpaywall may block generic/invalid ones)
    - `EMAIL_SERVER_HOST/PORT/USER/PASSWORD`, `EMAIL_FROM` → your production SMTP provider
    - Optionally `GOOGLE_CLIENT_ID/SECRET`, `NEXT_PUBLIC_GOOGLE_SIGNIN_ENABLED=true`
@@ -96,12 +101,20 @@ See `.env.example` for the full list. Notable ones:
    (Switch to `prisma migrate deploy` with tracked migrations once you're past the prototyping
    stage — `db push` is fine for getting Phase 1 live.)
 6. **Deploy.** Vercel builds and deploys automatically on push to `main`.
-7. **Point the domain**: in the Vercel project → Settings → Domains, add `thesisora.com` (and
-   `www.thesisora.com`, redirecting to the apex or vice versa — your call). Vercel gives you the
-   DNS records to add at your registrar (an `A`/`ALIAS` record for the apex, a `CNAME` for `www`).
-   DNS propagation can take a few minutes to a few hours.
-8. **Promote your admin account** on production the same way as local: register through the live
-   site, then run the seed script with `DATABASE_URL` pointed at production and `ADMIN_EMAIL` set.
+7. **Add the subdomain in Vercel**: Project → Settings → Domains → add `app.thesisora.com`.
+   Vercel will show a **CNAME record** to create (typically `app` → `cname.vercel-dns.com`, but
+   use the exact value Vercel displays — it can vary).
+8. **Add that CNAME record at Matbao** (where `thesisora.com`'s DNS is managed): log into the
+   Matbao control panel → DNS management for `thesisora.com` → add a new **CNAME** record:
+   - Host/Name: `app`
+   - Value/Target: exactly what Vercel showed in step 7
+   - Do **not** touch the existing records for the apex (`@`) or `www` — those keep serving the
+     current Google Cloud site untouched.
+9. Wait for DNS propagation (usually minutes, occasionally longer), then Vercel will show the
+   domain as "Valid" and auto-issue an SSL certificate.
+10. **Promote your admin account** on production the same way as local: register through
+    `https://app.thesisora.com`, then run the seed script with `DATABASE_URL` pointed at
+    production and `ADMIN_EMAIL` set.
 
 ### Post-launch hardening (before calling this "commercial-ready")
 
